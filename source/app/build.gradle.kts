@@ -1,0 +1,58 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// بيانات التوقيع تُقرأ من keystore.properties (لا تضعه في Git)
+val ksProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+android {
+    namespace = "com.smartmonitor"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "com.smartmonitor"   // غيّره لمعرّف فريد خاص بك قبل النشر
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1                      // ارفعه مع كل إصدار جديد
+        versionName = "1.0"
+    }
+    signingConfigs {
+        create("release") {
+            if (ksProps.isNotEmpty()) {
+                storeFile = rootProject.file(ksProps["storeFile"] as String)
+                storePassword = ksProps["storePassword"] as String
+                keyAlias = ksProps["keyAlias"] as String
+                keyPassword = ksProps["keyPassword"] as String
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (ksProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    val bom = platform("androidx.compose:compose-bom:2024.10.01")
+    implementation(bom)
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+}
