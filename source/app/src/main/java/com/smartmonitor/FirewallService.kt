@@ -93,7 +93,11 @@ class FirewallService : VpnService() {
         // لذلك نضيف تطبيقنا نفسه (لا يستخدم الإنترنت) ليبقى الجميع بلا تأثير.
         if (added == 0) b.addAllowedApplication(packageName)
 
-        val newTun = b.establish() ?: return
+        val newTun = b.establish()
+        if (newTun == null) {
+            report("تعذر تشغيل الـ VPN: أوقف أي VPN آخر ثم أعد تشغيل المفتاح")
+            return
+        }
         val old = tun
         val oldReader = reader
         tun = newTun
@@ -101,6 +105,14 @@ class FirewallService : VpnService() {
         // نغلق القديم بعد إنشاء الجديد لتفادي ثغرة زمنية
         runCatching { old?.close() }
         oldReader?.interrupt()
+        val wifi = if (wifiUp) "متصل" else "غير متصل"
+        val mob = if (mobileUp) "متصل" else "غير متصل"
+        report("واي فاي: $wifi • بيانات: $mob • محظور الآن: $added تطبيق")
+    }
+
+    private fun report(text: String) {
+        getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("status", text).apply()
+        getSystemService(NotificationManager::class.java).notify(1, buildNotification(text))
     }
 
     /** نقرأ الحزم ونهملها = حظر. */
@@ -115,16 +127,19 @@ class FirewallService : VpnService() {
         nm.createNotificationChannel(
             NotificationChannel("fw", "الجدار الناري", NotificationManager.IMPORTANCE_LOW)
         )
-        val n = Notification.Builder(this, "fw")
-            .setContentTitle("المراقب الذكي")
-            .setContentText("الجدار الناري يعمل")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setOngoing(true)
-            .build()
+        val n = buildNotification("الجدار الناري يعمل")
         if (Build.VERSION.SDK_INT >= 34)
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         else startForeground(1, n)
     }
+
+    private fun buildNotification(text: String): Notification =
+        Notification.Builder(this, "fw")
+            .setContentTitle("المراقب الذكي")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setOngoing(true)
+            .build()
 
     private fun shutdown() {
         if (callbacksRegistered) {
@@ -148,6 +163,9 @@ class FirewallService : VpnService() {
     companion object {
         const val ACTION_STOP = "com.smartmonitor.STOP"
 
+        fun status(ctx: Context): String =
+            ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("status", "") ?: ""
+
         fun isEnabled(ctx: Context) =
             ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("fw", false)
 
@@ -161,6 +179,7 @@ class FirewallService : VpnService() {
 
         fun disable(ctx: Context) {
             setEnabled(ctx, false)
+            ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("status").apply()
             ctx.startService(Intent(ctx, FirewallService::class.java).setAction(ACTION_STOP))
         }
 

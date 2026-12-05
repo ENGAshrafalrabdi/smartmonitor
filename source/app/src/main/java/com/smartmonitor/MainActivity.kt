@@ -16,12 +16,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -35,7 +37,32 @@ private val modes = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { Surface { MonitorScreen() } } }
+        setContent { MaterialTheme { Surface { Root() } } }
+    }
+}
+
+@Composable
+fun Root() {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = tab == 0, onClick = { tab = 0 },
+                    icon = { Text("📊") }, label = { Text("الاستهلاك") }
+                )
+                NavigationBarItem(
+                    selected = tab == 1, onClick = { tab = 1 },
+                    icon = { Text("ℹ️") }, label = { Text("من نحن") }
+                )
+            }
+        }
+    ) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            MonitorScreen()                 // يبقى مفتوحاً للحفاظ على الفترة المختارة
+            if (tab == 1) AboutScreen()     // يغطي الشاشة بخلفيته
+        }
     }
 }
 
@@ -67,6 +94,14 @@ fun MonitorScreen() {
     }
 
     var fwOn by remember { mutableStateOf(FirewallService.isEnabled(ctx)) }
+    var status by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            fwOn = FirewallService.isEnabled(ctx)
+            status = FirewallService.status(ctx)
+            delay(1500)
+        }
+    }
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()) { }
     val vpnLauncher = rememberLauncherForActivityResult(
@@ -103,7 +138,10 @@ fun MonitorScreen() {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("المراقب الذكي", style = MaterialTheme.typography.titleLarge)
-                Text("الجدار الناري", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (fwOn) status.ifEmpty { "الجدار الناري: جارٍ التشغيل..." } else "الجدار الناري: متوقف",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             Switch(checked = fwOn, onCheckedChange = { on ->
                 if (on) {
@@ -141,7 +179,7 @@ fun MonitorScreen() {
         Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
             val wifi = apps.sumOf { it.wifi }
             val mob = apps.sumOf { it.mobile }
-            Column(Modifier.padding(16.dp).navigationBarsPadding()) {
+            Column(Modifier.padding(16.dp)) {
                 Text("الإجمالي: ${formatBytes(wifi + mob)}",
                     style = MaterialTheme.typography.titleMedium)
                 Text("واي فاي: ${formatBytes(wifi)}   |   بيانات: ${formatBytes(mob)}")
